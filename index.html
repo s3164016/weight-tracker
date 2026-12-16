@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; font-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Weight tracker</title>
 <meta name="claude:search" content="A personal weight tracker: log weigh-ins with a date and time, see them plotted over time with a smoothed 7-day trend line and a goal line, and filter the chart, stats and history to a time of day such as mornings or evenings. Switch between kilograms and pounds, pick a 30-day to all-time range, import a CSV file with date, time and weight columns, or copy your data out. A bold green band holds the current weight and chart, like a fitness or health log app.">
@@ -443,13 +444,13 @@ $('#imp').onclick=async()=>{
   importing=false;$('#csv').value='';$('#file').value='';preview();
 };
 $('#cp').onclick=async()=>{
-  const q=s=>/[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
+  const q=s=>{s=/^[=+\-@\t\r]/.test(s)?"'"+s:s;return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
   const t=[`Date,Time,Weight (${unit}),Note`].concat(entries.map(e=>`${e.date},${e.time||''},${f1(e.kg)},${q(e.note||'')}`)).join('\n');
   try{await navigator.clipboard.writeText(t);$('#impMsg').textContent=`Copied ${entries.length} weigh-ins (${unit}).`}
   catch(x){$('#csv').value=t;$('#csv').select();$('#impMsg').textContent='Copy blocked — the data is in the box above, select and copy it.'}
 };
 $('#dl').onclick=()=>{
-  const q=s=>/[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
+  const q=s=>{s=/^[=+\-@\t\r]/.test(s)?"'"+s:s;return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
   const t=[`Date,Time,Weight (${unit}),Note`].concat(entries.map(e=>`${e.date},${e.time||''},${f1(e.kg)},${q(e.note||'')}`)).join('\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download=`weight-backup-${today()}.csv`;
   document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
