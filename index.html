@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weight tracker</title>
+<meta name="claude:search" content="A personal weight tracker: log weigh-ins with a date and time, see them plotted over time with a smoothed 7-day trend line and a goal line, and filter the chart, stats and history to a time of day such as mornings or evenings. Switch between kilograms and pounds, pick a 30-day to all-time range, import a CSV file with date, time and weight columns, or copy your data out. A bold green band holds the current weight and chart, like a fitness or health log app.">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#07130d);--ink:light-dark(#0b0b10,#e9f5ee);--mute:light-dark(#5b5f66,#9bb3a6);
+--line:light-dark(#e3e6e8,#1d3328);--band:light-dark(#00a862,#0d3d27);--bink:#fff;--mist:light-dark(#eafaf2,#0f2219);
+--acc:light-dark(#007a47,#3ddc97);--bad:light-dark(#c0392b,#ff8a7a);--field:light-dark(#fff,#0b1a12)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-weight:500;line-height:1.05;margin:0}
+h1{font-size:clamp(28px,5vw,40px)}h2{font-size:24px;margin-bottom:14px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 clamp(16px,4vw,40px)}
+header .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding-block:22px}
+#status{font-size:13px;color:var(--mute);margin-top:4px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:transparent;min-width:52px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+select{min-height:44px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--field);width:100%}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:10px}
+button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--field);cursor:pointer;font-weight:500}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+input{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--field);width:100%}
+label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.band{background:var(--band);color:var(--bink);padding-block:28px 22px}
+.band .wrap{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr);gap:28px}
+@media(max-width:760px){.band .wrap{grid-template-columns:minmax(0,1fr)}}
+.big{font-size:clamp(56px,9vw,84px);font-weight:600}
+.big small{font-size:24px;font-weight:500;margin-left:6px;opacity:.85}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px;margin-top:20px}
+.stats div{font-size:13px;opacity:.85}.stats b{display:block;font:600 22px/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;opacity:1}
+.charthead{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:center;margin-bottom:6px}
+.band .seg{border-color:rgba(255,255,255,.45)}
+.band .seg button{color:#fff;min-width:48px;padding:0 10px}
+.band .seg button[aria-pressed=true]{background:#fff;color:#00693d}
+#chart{width:100%;height:clamp(240px,38vw,360px);display:block;touch-action:pan-y}
+#tip{font-size:14px;min-height:22px;opacity:.95}
+.empty{display:grid;place-items:center;height:100%;text-align:center;font-size:18px;opacity:.9}
+main .wrap{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:40px;padding-block:36px 60px}
+@media(max-width:860px){main .wrap{grid-template-columns:minmax(0,1fr)}}
+form{display:grid;gap:12px;background:var(--mist);padding:20px;border-radius:14px}
+form .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+#err{color:var(--bad);font-size:14px;min-height:20px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{text-align:left;font-size:13px;font-weight:500;color:var(--mute);padding:8px 8px;border-bottom:1px solid var(--line)}
+td{padding:8px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.n,th.n{text-align:right}
+td .act{display:flex;gap:6px;justify-content:flex-end}
+td .act button{min-height:36px;padding:0 10px;font-size:14px}
+.up{color:var(--bad)}.down{color:var(--acc)}
+.note{color:var(--mute);font-size:14px}
+details{margin-top:28px;border-top:1px solid var(--line);padding-top:16px}
+summary{cursor:pointer;font-weight:500;min-height:44px;display:flex;align-items:center}
+textarea{width:100%;min-height:120px;font:14px/1.4 ui-monospace,Consolas,monospace;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--field);color:inherit}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 8px 8px 16px;border-radius:12px;display:none;gap:10px;align-items:center;z-index:5;max-width:calc(100% - 32px)}
+#toast button{min-height:36px;background:transparent;color:inherit;border-color:currentColor}
+.muted{color:var(--mute);font-size:14px}
+pre,.scroll{overflow-x:auto}
+.period{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+.band .seg{flex-wrap:wrap}
+#pCustom{display:flex;gap:8px;align-items:center}#pCustom[hidden]{display:none}
+#pCustom input{width:118px}
+#pNote{font-size:13px;opacity:.9;margin-top:8px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.stack tr{border-bottom:1px solid var(--line)}td .act{justify-content:flex-start}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
+<header><div class="wrap">
+  <div><h1>Weight tracker</h1><div id="status">Loading your entries…</div></div>
+  <div class="ctl">
+    <div class="seg" role="group" aria-label="Unit"><button id="u-kg" aria-pressed="true">kg</button><button id="u-lb" aria-pressed="false">lb</button></div>
+    <label style="width:150px"><span>Goal (<span class="uLbl">kg</span>)</span><input id="goal" type="number" inputmode="decimal" step="0.1" min="0" placeholder="None"></label>
+  </div>
+</div></header>
+
+<section class="band"><div class="wrap">
+  <div>
+    <div style="font-size:14px;opacity:.9" id="curLbl">Current weight</div>
+    <div class="big" id="cur">—</div>
+    <div class="stats" id="stats"></div>
+  </div>
+  <div>
+    <div class="charthead">
+      <div id="tip">Weigh-ins, with the 7-day trend as a line</div>
+      <div class="seg" role="group" aria-label="Range" id="ranges"></div>
+    </div>
+    <svg id="chart" role="img" aria-label="Weight over time"></svg>
+    <div class="period">
+      <span style="font-size:14px">Time of day</span>
+      <div class="seg" role="group" aria-label="Time of day" id="periods"></div>
+      <span id="pCustom" hidden><input id="pFrom" type="time" aria-label="From"><span>to</span><input id="pTo" type="time" aria-label="To"></span>
+    </div>
+    <div id="pNote"></div>
+  </div>
+</div></section>
+
+<main><div class="wrap">
+  <div>
+    <h2 id="formTitle">Log a weigh-in</h2>
+    <form id="f" novalidate>
+      <div class="row">
+        <label>Date<input id="fDate" type="date" required></label>
+        <label>Time<input id="fTime" type="time"></label>
+      </div>
+      <label><span>Weight (<span class="uLbl">kg</span>)</span><input id="fW" type="number" inputmode="decimal" step="0.1" min="0" required></label>
+      <label>Note (optional)<input id="fNote" type="text" maxlength="120" placeholder="e.g. after run"></label>
+      <div id="err" role="alert"></div>
+      <div class="ctl"><button class="pri" type="submit" id="saveBtn">Save</button><button type="button" id="cancelEdit" hidden>Cancel</button></div>
+      <div class="muted">Time starts at now. Saving the same date and time again replaces that weigh-in.</div>
+    </form>
+    <details id="impBox">
+      <summary>Import, copy or back up data (CSV)</summary>
+      <p class="muted">Your weigh-ins are stored only in this browser on this device. Download a backup now and then: clearing the browser's data deletes them.</p>
+      <p class="muted">Choose a CSV file or paste its rows. Date, time and weight columns are found by their headers (or by their contents if there are none); a note column is kept too.</p>
+      <label><span>CSV file</span><input id="file" type="file" accept=".csv,.txt,text/csv,text/plain"></label>
+      <textarea id="csv" placeholder="date,time,weight&#10;2026-12-01,07:15,82.4&#10;2026-12-02,07:30,82.1" style="margin-top:10px"></textarea>
+      <div class="opts">
+        <label><span>Weights in</span><select id="iUnit"><option value="auto">Detect</option><option value="kg">kg</option><option value="lb">lb</option></select></label>
+        <label><span>Date order</span><select id="iOrder"><option value="auto">Detect</option><option value="mdy">Month first</option><option value="dmy">Day first</option></select></label>
+        <label><span>Several per day</span><select id="iMulti"><option value="all">Keep all</option><option value="first">Keep earliest</option><option value="last">Keep latest</option><option value="avg">Average</option></select></label>
+      </div>
+      <div id="impPrev" class="muted" style="margin-top:10px"></div>
+      <div class="ctl" style="margin-top:10px"><button id="imp" class="pri" disabled>Import</button><button id="cp">Copy all as CSV</button><button id="dl">Download backup</button></div>
+      <div id="impMsg" class="muted" style="margin-top:8px" role="status"></div>
+    </details>
+  </div>
+  <div>
+    <h2>History</h2>
+    <div id="hist"></div>
+  </div>
+</div></main>
+<div id="toast" role="status"><span id="toastMsg"></span><button id="undo">Undo</button></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const KL=2.20462, LS_E='wt.entries.v1', LS_P='wt.prefs.v1', LS_T='wt.period.v1';
+const RANGES=[[30,'30d'],[90,'90d'],[365,'1y'],[0,'All']];
+const PERIODS=[['all','All',null,null],['morning','Morning','05:00','12:00'],['afternoon','Afternoon','12:00','17:00'],['evening','Evening','17:00','23:00'],['night','Night','23:00','05:00'],['custom','Custom',null,null]];
+let unit='kg', goal=null, entries=[], F=[], range=90, db=null, uid=null, mode='loading', editing=null, lastDel=null, showAll=false, pts=[];
+let period='all', cFrom='05:00', cTo='12:00';
+let prefQ=Promise.resolve();
+
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const today=()=>ymd(new Date());
+const nowHM=()=>{const d=new Date();return pad(d.getHours())+':'+pad(d.getMinutes())};
+const parse=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const mins=t=>{const [h,m]=t.split(':').map(Number);return h*60+m};
+const ts=e=>parse(e.date).getTime()+(e.time?mins(e.time)*6e4:0);
+const DAY=864e5;
+const toU=kg=>unit==='kg'?kg:kg*KL, fromU=v=>unit==='kg'?v:v/KL;
+const f1=kg=>toU(kg).toFixed(1);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nice=s=>parse(s).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
+const short=s=>parse(s).toLocaleDateString(undefined,{month:'short',day:'numeric'});
+const HM=/^([01]\d|2[0-3]):[0-5]\d$/;
+const valid=x=>x&&typeof x.kg==='number'&&isFinite(x.kg)&&x.kg>0&&/^\d{4}-\d\d-\d\d$/.test(x.date||'')&&(!x.time||HM.test(x.time));
+const key=e=>e.date+(e.time?'_'+e.time.replace(':',''):'');
+const when=e=>nice(e.date)+(e.time?' '+e.time:'');
+
+function setStatus(t){$('#status').textContent=t}
+function lsGet(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}}
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+
+function bounds(){const p=PERIODS.find(x=>x[0]===period);return period==='custom'?[cFrom,cTo]:[p[2],p[3]]}
+function inPeriod(e){
+  if(period==='all')return true;
+  if(!e.time)return false;
+  const [a,b]=bounds().map(mins),m=mins(e.time);
+  return a<b?m>=a&&m<b:a>b?m>=a||m<b:true;
+}
+// 7-day trailing mean of the readings shown
+function trend(list){
+  return list.map((e,i)=>{const t=parse(e.date)-6*DAY;let s=0,n=0;for(let j=i;j>=0&&parse(list[j].date)>=t;j--){s+=list[j].kg;n++}return s/n});
+}
+
+function render(){
+  F=entries.filter(inPeriod);
+  document.querySelectorAll('.uLbl').forEach(e=>e.textContent=unit);
+  $('#u-kg').setAttribute('aria-pressed',unit==='kg');$('#u-lb').setAttribute('aria-pressed',unit==='lb');
+  if(document.activeElement!==$('#goal'))$('#goal').value=goal?toU(goal).toFixed(1):'';
+  $('#ranges').innerHTML=RANGES.map(([d,l])=>`<button data-r="${d}" aria-pressed="${d===range}">${l}</button>`).join('');
+  $('#periods').innerHTML=PERIODS.map(([id,l])=>`<button data-p="${id}" aria-pressed="${id===period}">${l}</button>`).join('');
+  $('#pCustom').hidden=period!=='custom';
+  if(document.activeElement!==$('#pFrom'))$('#pFrom').value=cFrom;
+  if(document.activeElement!==$('#pTo'))$('#pTo').value=cTo;
+  const untimed=entries.filter(e=>!e.time).length;
+  $('#pNote').textContent=period==='all'?`${entries.length} weigh-in${entries.length===1?'':'s'}`
+    :`${bounds().join('–')} · ${F.length} of ${entries.length} weigh-ins${untimed?` · ${untimed} without a time not shown`:''}`;
+  renderTop();drawChart();renderHist();
+}
+
+function renderTop(){
+  const n=F.length,pl=period==='all'?'':' '+PERIODS.find(x=>x[0]===period)[1].toLowerCase();
+  if(!n){$('#cur').innerHTML='—';$('#curLbl').textContent=entries.length?'No'+pl+' weigh-ins yet':'Current weight';$('#stats').innerHTML='';return}
+  const last=F[n-1], tr=trend(F);
+  $('#curLbl').textContent=(pl?'Latest'+pl+' weigh-in':'Latest')+' · '+when(last);
+  $('#cur').innerHTML=esc(f1(last.kg))+`<small>${unit}</small>`;
+  const since=days=>{const t=parse(last.date)-days*DAY;const base=F.find(e=>parse(e.date)>=t);return base&&base!==last?last.kg-base.kg:null};
+  const sg=v=>v==null?'—':(v>0?'+':v<0?'−':'±')+Math.abs(toU(v)).toFixed(1)+' '+unit;
+  const items=[
+    ['7-day trend',f1(tr[n-1])+' '+unit],
+    ['Last 30 days',sg(since(30))],
+    ['Since start',sg(n>1?last.kg-F[0].kg:null)],
+    goal?['To goal',Math.abs(toU(tr[n-1]-goal))<0.05?'Reached':sg(goal-tr[n-1])]:['Lowest',f1(Math.min(...F.map(e=>e.kg)))+' '+unit]
+  ];
+  $('#stats').innerHTML=items.map(([k,v])=>`<div>${k}<b>${esc(v)}</b></div>`).join('');
+}
+
+function drawChart(){
+  const svg=$('#chart'),W=svg.clientWidth,H=svg.clientHeight;if(!W)return;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  if(!F.length){
+    const msg=mode==='loading'?'Loading…':entries.length?'No weigh-ins in this time of day.<br>Pick another period or log one below.':'Log your first weigh-in below<br>and your chart starts here.';
+    svg.innerHTML=`<foreignObject x="0" y="0" width="${W}" height="${H}"><div xmlns="http://www.w3.org/1999/xhtml" class="empty">${msg}</div></foreignObject>`;pts=[];return}
+  const tr=trend(F);
+  const end=ts(F[F.length-1]);
+  const start=range?parse(F[F.length-1].date).getTime()-(range-1)*DAY:ts(F[0]);
+  const idx=F.map((e,i)=>i).filter(i=>ts(F[i])>=start);
+  const vals=idx.map(i=>toU(F[i].kg)).concat(idx.map(i=>toU(tr[i])));
+  if(goal)vals.push(toU(goal));
+  let lo=Math.min(...vals),hi=Math.max(...vals);const sp=Math.max(hi-lo,2);lo-=sp*.12;hi+=sp*.12;
+  const L=44,R=12,T=12,B=28;
+  const x0=Math.min(start,ts(F[idx[0]])),x1=Math.max(end,x0+DAY);
+  const X=t=>L+(t-x0)/(x1-x0)*(W-L-R), Y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
+  const step=[0.5,1,2,5,10,20,50].find(s=>(hi-lo)/s<=5)||100;
+  let g='';
+  for(let v=Math.ceil(lo/step)*step;v<=hi;v+=step){const y=Y(v);g+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="rgba(255,255,255,.22)"/><text x="${L-8}" y="${y+4}" text-anchor="end" font-size="12" fill="rgba(255,255,255,.85)">${+v.toFixed(1)}</text>`}
+  const ticks=W<420?2:4;
+  for(let k=0;k<=ticks;k++){const t=x0+(x1-x0)*k/ticks;const s=ymd(new Date(t));g+=`<text x="${X(t)}" y="${H-8}" text-anchor="${k===0?'start':k===ticks?'end':'middle'}" font-size="12" fill="rgba(255,255,255,.85)">${esc(short(s))}</text>`}
+  if(goal){const y=Y(toU(goal));g+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="#fff" stroke-dasharray="6 5" stroke-width="1.5"/><text x="${W-R}" y="${y-6}" text-anchor="end" font-size="12" font-weight="600" fill="#fff">Goal ${esc(toU(goal).toFixed(1))}</text>`}
+  pts=idx.map(i=>({i,x:X(ts(F[i])),y:Y(toU(F[i].kg))}));
+  const line=idx.map((i,k)=>(k?'L':'M')+pts[k].x.toFixed(1)+','+Y(toU(tr[i])).toFixed(1)).join('');
+  g+=`<path d="${line}" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
+  const r=pts.length>120?2:3.5;
+  g+=pts.map(p=>`<circle cx="${p.x}" cy="${p.y}" r="${r}" fill="rgba(255,255,255,.55)"/>`).join('');
+  g+=`<g id="hov" visibility="hidden"><line id="hl" y1="${T}" y2="${H-B}" stroke="rgba(255,255,255,.5)"/><circle id="hc" r="6" fill="#fff" stroke="#00693d" stroke-width="2"/></g>`;
+  svg.innerHTML=g;
+}
+
+function hover(ev){
+  if(!pts.length)return;
+  const svg=$('#chart'),b=svg.getBoundingClientRect(),mx=ev.clientX-b.left;
+  let best=pts[0];for(const p of pts)if(Math.abs(p.x-mx)<Math.abs(best.x-mx))best=p;
+  const e=F[best.i],tr=trend(F)[best.i];
+  $('#hov').setAttribute('visibility','visible');
+  $('#hl').setAttribute('x1',best.x);$('#hl').setAttribute('x2',best.x);
+  $('#hc').setAttribute('cx',best.x);$('#hc').setAttribute('cy',best.y);
+  $('#tip').textContent=`${when(e)}: ${f1(e.kg)} ${unit} · trend ${f1(tr)}${e.note?' · '+e.note:''}`;
+}
+function unhover(){const h=$('#hov');if(h)h.setAttribute('visibility','hidden');$('#tip').textContent='Weigh-ins, with the 7-day trend as a line'}
+
+function renderHist(){
+  const h=$('#hist');
+  if(!F.length){h.innerHTML=`<p class="muted">${mode==='loading'?'Loading…':entries.length?'No weigh-ins in this time of day.':'No entries yet.'}</p>`;return}
+  const rows=F.map((e,i)=>({e,d:i?e.kg-F[i-1].kg:null})).reverse();
+  const shown=showAll?rows:rows.slice(0,30);
+  h.innerHTML=`<table class="stack"><thead><tr><th>Date</th><th>Time</th><th class="n">Weight</th><th class="n">Change</th><th>Note</th><th></th></tr></thead><tbody>${
+    shown.map(({e,d})=>`<tr><td>${esc(nice(e.date))}</td><td>${esc(e.time||'')}</td><td class="n">${esc(f1(e.kg))} ${unit}</td><td class="n ${d>0.005?'up':d<-0.005?'down':''}">${d==null?'':(d>0?'+':d<0?'−':'±')+Math.abs(toU(d)).toFixed(1)}</td><td class="note">${esc(e.note||'')}</td><td><div class="act"><button data-ed="${esc(e.id)}">Edit</button><button data-del="${esc(e.id)}">Delete</button></div></td></tr>`).join('')
+  }</tbody></table>${rows.length>30?`<p><button id="more">${showAll?'Show recent only':'Show all '+rows.length+' entries'}</button></p>`:''}`;
+}
+
+// ---- storage ----
+// Each weigh-in is one document, id = date (+ _HHMM when it has a time).
+function setEntries(list){entries=list.filter(valid).map(e=>({...e,id:e.id||key(e)})).sort((a,b)=>ts(a)-ts(b)||(a.id<b.id?-1:1));render()}
+const body=e=>{const o={date:e.date,kg:e.kg,note:e.note||'',at:e.at||Date.now()};if(e.time)o.time=e.time;return o};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function retry(fn){for(let a=0;;a++){try{return await fn()}catch(x){if(a<5&&(x?.code==='resource_exhausted'||x?.code==='unavailable')){await sleep(1000*2**a+Math.random()*500);continue}throw x}}}
+async function putEntry(e){
+  const id=key(e),stale=entries.filter(x=>key(x)===id&&x.id!==id);
+  if(mode==='db'){
+    const col=db.collection('data/users/'+uid);
+    await retry(()=>col.doc(id).set(body(e)));
+    for(const x of stale)await retry(()=>col.doc(x.id).delete());
+  }else{const m=new Map(entries.map(x=>[x.id,x]));stale.forEach(x=>m.delete(x.id));m.set(id,{...body(e),id});setEntries([...m.values()]);lsSet(LS_E,entries)}
+}
+async function delEntry(e){
+  if(mode==='db')await retry(()=>db.collection('data/users/'+uid).doc(e.id).delete());
+  else{setEntries(entries.filter(x=>x.id!==e.id));lsSet(LS_E,entries)}
+}
+function savePrefs(){
+  const p={unit,goal};
+  if(mode==='db'){prefQ=prefQ.then(()=>db.doc('data/users/'+uid+'/profile').set(p)).catch(()=>{})}
+  else lsSet(LS_P,p);
+}
+function savePeriod(){lsSet(LS_T,{period,cFrom,cTo})}
+function useLocal(){
+  mode='local';
+  const p=lsGet(LS_P);if(p){unit=p.unit==='lb'?'lb':'kg';goal=typeof p.goal==='number'?p.goal:null}
+  setStatus('Saved in this browser only');setEntries(lsGet(LS_E)||[]);
+}
+
+async function init(){
+  const t=lsGet(LS_T);
+  if(t&&PERIODS.some(x=>x[0]===t.period)){period=t.period;if(HM.test(t.cFrom||''))cFrom=t.cFrom;if(HM.test(t.cTo||''))cTo=t.cTo}
+  render();
+  let cap=null,user=null;
+  try{[cap,user]=await Promise.all([window.claude?.use?.('db'),window.claude?.use?.('user')])}catch(e){}
+  try{uid=user?await user.id():null}catch(e){uid=null}
+  if(!cap||!uid){useLocal();return}
+  db=cap;mode='db';
+  const timer=setTimeout(()=>setStatus('Can’t reach your saved entries yet — still trying…'),10000);
+  db.collection('data/users/'+uid).onSnapshot(s=>{
+    if(!s.metadata.fromCache){clearTimeout(timer);setStatus('Saved to your account · private to you')}
+    setEntries(s.docs.map(d=>({...d.data(),id:d.id})));
+  },err=>{clearTimeout(timer);setStatus('Couldn’t load saved entries ('+err.code+')');if(!entries.length){mode='err';render()}});
+  db.doc('data/users/'+uid+'/profile').onSnapshot(s=>{
+    const p=s.exists?s.data():null;if(p){unit=p.unit==='lb'?'lb':'kg';goal=typeof p.goal==='number'&&p.goal>0?p.goal:null;render()}
+  },()=>{});
+}
+
+// ---- events ----
+function resetForm(){editing=null;$('#f').reset();$('#fDate').value=today();$('#fTime').value=nowHM();$('#formTitle').textContent='Log a weigh-in';$('#cancelEdit').hidden=true;$('#err').textContent=''}
+$('#f').addEventListener('submit',async ev=>{
+  ev.preventDefault();
+  const date=$('#fDate').value,time=$('#fTime').value.slice(0,5),v=parseFloat($('#fW').value),note=$('#fNote').value.trim();
+  if(!/^\d{4}-\d\d-\d\d$/.test(date)){$('#err').textContent='Pick a date.';return}
+  if(time&&!HM.test(time)){$('#err').textContent='Enter a time like 07:30, or leave it empty.';return}
+  if(!(v>0&&v<(unit==='kg'?700:1500))){$('#err').textContent='Enter a weight in '+unit+'.';return}
+  if(mode==='loading'){$('#err').textContent='Still loading — try again in a moment.';return}
+  if(mode==='err'){$('#err').textContent='Saving is unavailable right now.';return}
+  const old=editing&&entries.find(x=>x.id===editing);
+  const e={date,kg:Math.round(fromU(v)*1000)/1000,note,at:old?old.at:Date.now()};if(time)e.time=time;
+  $('#saveBtn').disabled=true;
+  try{if(old&&key(old)!==key(e))await delEntry(old);await putEntry(e);resetForm();$('#fW').focus()}
+  catch(x){$('#err').textContent=x&&x.code==='quota_exceeded'?'Storage is full — delete some old entries.':'Couldn’t save — try again.'}
+  $('#saveBtn').disabled=false;
+});
+$('#cancelEdit').onclick=resetForm;
+$('#hist').addEventListener('click',async ev=>{
+  const b=ev.target.closest('button');if(!b)return;
+  if(b.id==='more'){showAll=!showAll;renderHist();return}
+  if(b.dataset.ed){const e=entries.find(x=>x.id===b.dataset.ed);if(!e)return;editing=e.id;$('#fDate').value=e.date;$('#fTime').value=e.time||'';$('#fW').value=f1(e.kg);$('#fNote').value=e.note||'';$('#formTitle').textContent='Edit '+when(e);$('#cancelEdit').hidden=false;$('#f').scrollIntoView({behavior:'smooth',block:'center'});$('#fW').focus({preventScroll:true});return}
+  if(b.dataset.del){const e=entries.find(x=>x.id===b.dataset.del);if(!e)return;lastDel=e;try{await delEntry(e);toast('Deleted '+when(e))}catch(x){toast('Couldn’t delete')}}
+});
+let tT;function toast(m){$('#toastMsg').textContent=m;$('#toast').style.display='flex';clearTimeout(tT);tT=setTimeout(()=>$('#toast').style.display='none',6000)}
+$('#undo').onclick=async()=>{if(lastDel){const e=lastDel;lastDel=null;$('#toast').style.display='none';try{await putEntry(e)}catch(x){}}};
+$('#u-kg').onclick=()=>{if(unit!=='kg'){unit='kg';savePrefs();render()}};
+$('#u-lb').onclick=()=>{if(unit!=='lb'){unit='lb';savePrefs();render()}};
+$('#goal').addEventListener('change',()=>{const v=parseFloat($('#goal').value);goal=v>0?Math.round(fromU(v)*1000)/1000:null;savePrefs();render()});
+$('#ranges').addEventListener('click',ev=>{const b=ev.target.closest('button');if(b){range=+b.dataset.r;render()}});
+$('#periods').addEventListener('click',ev=>{const b=ev.target.closest('button');if(b){period=b.dataset.p;showAll=false;savePeriod();render()}});
+['#pFrom','#pTo'].forEach(s=>$(s).addEventListener('change',()=>{const a=$('#pFrom').value.slice(0,5),b=$('#pTo').value.slice(0,5);if(HM.test(a))cFrom=a;if(HM.test(b))cTo=b;savePeriod();render()}));
+$('#chart').addEventListener('pointermove',hover);$('#chart').addEventListener('pointerleave',unhover);
+
+// ---- CSV import ----
+const DT=/^\s*(?:(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})|(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4}))/;
+const TM=/(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap]\.?\s?m\.?)?/i;
+const num=c=>{let s=String(c||'').replace(/[^\d.,-]/g,'');s=s.includes('.')?s.replace(/,/g,''):s.replace(',','.');return parseFloat(s)};
+function splitRow(l,dl){const o=[];let cur='',q=false;for(let i=0;i<l.length;i++){const c=l[i];if(q){if(c==='"'){if(l[i+1]==='"'){cur+='"';i++}else q=false}else cur+=c}else if(c==='"')q=true;else if(c===dl){o.push(cur);cur=''}else cur+=c}o.push(cur);return o.map(s=>s.trim())}
+function readTime(s){
+  s=String(s||'').trim();
+  let m=TM.exec(s);
+  if(m){let h=+m[1];if(m[3])h=h%12+(/p/i.test(m[3])?12:0);return h<24&&+m[2]<60?h*60+ +m[2]:null}
+  m=/^(\d{3,4})$/.exec(s);                       // 2200 or 630 typed without a colon
+  if(m){const h=Math.floor(+m[1]/100),mi=+m[1]%100;return h<24&&mi<60?h*60+mi:null}
+  return null;
+}
+function buildPlan(){
+  const lines=$('#csv').value.replace(/^﻿/,'').split(/\r?\n/).filter(l=>l.trim());
+  if(!lines.length)return null;
+  const dl=[',',';','\t'].map(d=>[d,lines.slice(0,5).reduce((s,l)=>s+l.split(d).length,0)]).sort((a,b)=>b[1]-a[1])[0][0];
+  let rows=lines.map(l=>splitRow(l,dl));
+  const col={d:-1,t:-1,w:-1,n:-1};let fu=null;
+  if(!rows[0].some(c=>DT.test(c))){
+    rows[0].map(h=>h.toLowerCase()).forEach((h,i)=>{
+      if(col.d<0&&/date|day/.test(h))col.d=i;
+      else if(col.t<0&&/time|hour/.test(h))col.t=i;
+      else if(col.w<0&&/weight|mass|\bkgs?\b|\blbs?\b|pound|kilo/.test(h)){col.w=i;fu=/\blbs?\b|pound/.test(h)?'lb':/\bkgs?\b|kilo/.test(h)?'kg':null}
+      else if(col.n<0&&/note|comment|memo/.test(h))col.n=i;
+    });
+    rows=rows.slice(1);
+  }
+  const r0=rows.find(r=>r.some(c=>DT.test(c)))||[];
+  if(col.d<0)col.d=r0.findIndex(c=>DT.test(c));
+  if(col.t<0)col.t=r0.findIndex((c,i)=>i!==col.d&&/^\d{1,2}:\d{2}/.test(c));
+  if(col.w<0)col.w=r0.findIndex((c,i)=>i!==col.d&&i!==col.t&&num(c)>0);
+  if(col.d<0||col.w<0)return{err:'Couldn’t find a date column and a weight column in this data.'};
+  let order=$('#iOrder').value,guess=false;
+  if(order==='auto'){let a=0,b=0;for(const r of rows){const m=DT.exec(r[col.d]||'');if(m&&m[4]){if(+m[4]>12)a++;if(+m[5]>12)b++}}
+    order=a&&!b?'dmy':b&&!a?'mdy':(guess=rows.some(r=>(DT.exec(r[col.d]||'')||[])[4]),rows.some(r=>/^\s*\d{1,2}\.\d{1,2}\./.test(r[col.d]||''))?'dmy':/^en-US/i.test(navigator.language||'')?'mdy':'dmy')}
+  const u=$('#iUnit').value==='auto'?(fu||unit):$('#iUnit').value;
+  const days=new Map();let n=0,bad=0;
+  for(const r of rows){
+    const dc=r[col.d]||'',m=DT.exec(dc);if(!m){bad++;continue}
+    let y,mo,d;if(m[1]){y=+m[1];mo=+m[2];d=+m[3]}else{y=+m[6];if(y<100)y+=2000;[mo,d]=order==='mdy'?[+m[4],+m[5]]:[+m[5],+m[4]]}
+    const dt=new Date(y,mo-1,d);if(dt.getMonth()!==mo-1||dt.getDate()!==d){bad++;continue}
+    const mn=readTime(col.t>=0?r[col.t]:dc.slice(m[0].length));
+    const wc=r[col.w],v=num(wc),ru=/lb|pound/i.test(wc)?'lb':/kg/i.test(wc)?'kg':u,kg=ru==='lb'?v/KL:v;
+    if(!(kg>20&&kg<400)){bad++;continue}
+    const k=ymd(dt);if(!days.has(k))days.set(k,[]);days.get(k).push({mins:mn,kg,note:col.n>=0?(r[col.n]||'').slice(0,120):''});n++;
+  }
+  const rule=$('#iMulti').value,out=new Map();
+  const mk=(date,mm,kg,note)=>{const e={date,kg:Math.round(kg*1000)/1000,note,at:Date.now()};if(mm!=null)e.time=pad(Math.floor(mm/60))+':'+pad(mm%60);out.set(key(e),e)};
+  for(const [date,rs] of days){
+    rs.sort((a,b)=>(a.mins??1e9)-(b.mins??1e9));
+    if(rule==='all')rs.forEach(x=>mk(date,x.mins,x.kg,x.note));
+    else if(rule==='avg')mk(date,null,rs.reduce((s,x)=>s+x.kg,0)/rs.length,rs.map(x=>x.note).filter(Boolean).join('; ').slice(0,120));
+    else{const p=rule==='last'?rs[rs.length-1]:rs[0];mk(date,p.mins,p.kg,p.note)}
+  }
+  const list=[...out.values()].sort((a,b)=>ts(a)-ts(b));
+  const have=new Set(entries.map(key));
+  return{list,n,bad,u,order,guess,days:days.size,multi:[...days.values()].some(r=>r.length>1),untimed:list.filter(e=>!e.time).length,replaced:list.filter(e=>have.has(key(e))).length};
+}
+let plan=null,importing=false,pT;
+function preview(){
+  if(importing)return;
+  plan=buildPlan();const p=$('#impPrev'),b=$('#imp');
+  if(!plan){p.textContent='';b.disabled=true;b.textContent='Import';return}
+  if(plan.err||!plan.list.length){p.textContent=plan.err||'No readable rows with a date and a weight.';b.disabled=true;b.textContent='Import';return}
+  const L=plan.list,f=L[0],l=L[L.length-1],sh=e=>`${when(e)} · ${f1(e.kg)} ${unit}`,c=L.length;
+  p.textContent=`Found ${plan.n} reading${plan.n===1?'':'s'} on ${plan.days} day${plan.days===1?'':'s'}, ${nice(f.date)} to ${nice(l.date)}. Weights read as ${plan.u}`
+    +(plan.guess?`; dates read ${plan.order==='mdy'?'month first':'day first'} (check below and change Date order if wrong)`:'')+'. '
+    +(plan.multi?`Days with several readings: ${$('#iMulti').selectedOptions[0].textContent.toLowerCase()}. `:'')
+    +(plan.untimed?`${plan.untimed} without a time. `:'')
+    +(plan.bad?`${plan.bad} row${plan.bad===1?'':'s'} skipped as unreadable. `:'')
+    +(plan.replaced?`${plan.replaced} weigh-in${plan.replaced===1?'':'s'} already saved at the same date and time will be replaced. `:'')
+    +`First: ${sh(f)}. Last: ${sh(l)}.`;
+  b.disabled=false;b.textContent=`Import ${c} weigh-in${c===1?'':'s'}`;
+}
+const later=()=>{clearTimeout(pT);pT=setTimeout(preview,250)};
+$('#csv').addEventListener('input',later);
+['#iUnit','#iOrder','#iMulti'].forEach(s=>$(s).addEventListener('change',preview));
+$('#file').addEventListener('change',async ev=>{const f=ev.target.files[0];if(!f)return;
+  if(f.size>20e6){$('#impMsg').textContent='That file is too large (over 20 MB).';return}
+  try{$('#csv').value=await f.text();$('#impMsg').textContent='Loaded '+f.name+'.';preview()}catch(x){$('#impMsg').textContent='Couldn’t read that file.'}});
+$('#imp').onclick=async()=>{
+  if(!plan||!plan.list||importing)return;
+  if(mode!=='db'&&mode!=='local'){$('#impMsg').textContent=mode==='loading'?'Still loading — try again in a moment.':'Saving is unavailable right now.';return}
+  const L=plan.list,msg=$('#impMsg'),b=$('#imp');importing=true;b.disabled=true;
+  if(mode==='local'){const m=new Map(entries.map(x=>[key(x),x]));L.forEach(e=>m.set(key(e),{...e,id:key(e)}));setEntries([...m.values()]);lsSet(LS_E,entries);msg.textContent=`Imported ${L.length} weigh-ins.`}
+  else{let ok=0;
+    try{for(const e of L){await putEntry(e);ok++;if(ok%5===0||ok===L.length)msg.textContent=`Importing… ${ok} of ${L.length}`}
+      msg.textContent=`Imported ${ok} weigh-ins.`}
+    catch(x){msg.textContent=`Imported ${ok} of ${L.length} weigh-ins, then stopped (${x?.code==='quota_exceeded'?'storage is full':'couldn’t save'}). Importing again is safe: it just rewrites the same weigh-ins.`}}
+  importing=false;$('#csv').value='';$('#file').value='';preview();
+};
+$('#cp').onclick=async()=>{
+  const q=s=>/[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
+  const t=[`Date,Time,Weight (${unit}),Note`].concat(entries.map(e=>`${e.date},${e.time||''},${f1(e.kg)},${q(e.note||'')}`)).join('\n');
+  try{await navigator.clipboard.writeText(t);$('#impMsg').textContent=`Copied ${entries.length} weigh-ins (${unit}).`}
+  catch(x){$('#csv').value=t;$('#csv').select();$('#impMsg').textContent='Copy blocked — the data is in the box above, select and copy it.'}
+};
+$('#dl').onclick=()=>{
+  const q=s=>/[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
+  const t=[`Date,Time,Weight (${unit}),Note`].concat(entries.map(e=>`${e.date},${e.time||''},${f1(e.kg)},${q(e.note||'')}`)).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download=`weight-backup-${today()}.csv`;
+  document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
+  $('#impMsg').textContent=`Downloaded ${entries.length} weigh-ins.`;
+};
+const ro=new ResizeObserver(drawChart);ro.observe($('#chart'));
+resetForm();
+init();
+}
+</script>
+</body>
+</html>
